@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CoolRoute - API Testing Dashboard</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --bg: #0a0e17; --surface: #111827; --surface2: #1a2236;
+            --border: #1e2d4a; --text: #e2e8f0; --text2: #94a3b8;
+            --accent: #00d2ff; --green: #27ae60; --orange: #e67e22;
+            --red: #e74c3c; --yellow: #f1c40f;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); }
+        
+        .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 1000; }
+        .header h1 { font-size: 18px; background: linear-gradient(135deg, #00d2ff, #3a7bd5); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+        .status-dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
+        .status-dot.offline { background: var(--red); }
+        
+        .tab-nav { display: flex; gap: 2px; background: var(--surface); padding: 0 20px; border-bottom: 1px solid var(--border); overflow-x: auto; position: sticky; top: 49px; z-index: 999; }
+        .tab-btn { padding: 10px 16px; background: none; border: none; color: var(--text2); cursor: pointer; font-size: 12px; white-space: nowrap; border-bottom: 2px solid transparent; transition: all 0.2s; }
+        .tab-btn:hover { color: var(--text); }
+        .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+        
+        .tab-content { display: none; padding: 20px; max-width: 1400px; margin: 0 auto; }
+        .tab-content.active { display: block; }
+        
+        .grid { display: grid; gap: 15px; }
+        .grid-2 { grid-template-columns: 1fr 1fr; }
+        .grid-3 { grid-template-columns: repeat(3, 1fr); }
+        .grid-4 { grid-template-columns: repeat(4, 1fr); }
+        
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+        .card-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+        .badge { font-size: 10px; padding: 3px 8px; border-radius: 10px; font-weight: 600; }
+        .badge-get { background: #27ae6033; color: #27ae60; }
+        .badge-post { background: #3498db33; color: #3498db; }
+        
+        .form-group { margin-bottom: 10px; }
+        .form-label { display: block; font-size: 10px; color: var(--text2); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .form-input, .form-select, textarea { width: 100%; padding: 8px 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; }
+        .form-input:focus, .form-select:focus { outline: none; border-color: var(--accent); }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.2s; }
+        .btn-primary { background: linear-gradient(135deg, #00d2ff, #3a7bd5); color: white; }
+        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,210,255,0.3); }
+        .btn-success { background: var(--green); color: white; }
+        .btn-danger { background: var(--red); color: white; }
+        .btn-outline { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+        .btn-sm { padding: 5px 10px; font-size: 10px; }
+        .btn-block { width: 100%; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        .response-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 12px; margin-top: 10px; max-height: 300px; overflow-y: auto; font-family: 'Courier New', monospace; font-size: 11px; white-space: pre-wrap; color: #a8d8a8; display: none; }
+        .response-box.show { display: block; }
+        
+        .map-box { height: 350px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+        .map-large { height: 450px; }
+        
+        .stat-card { background: var(--surface2); border-radius: 8px; padding: 12px; text-align: center; }
+        .stat-value { font-size: 24px; font-weight: 700; color: var(--accent); }
+        .stat-label { font-size: 10px; color: var(--text2); margin-top: 2px; }
+        
+        .comfort-badge { display: inline-block; padding: 6px 14px; border-radius: 20px; font-weight: 700; font-size: 16px; }
+        .result-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+        .result-row:last-child { border-bottom: none; }
+        
+        .toast { position: fixed; bottom: 20px; right: 20px; padding: 10px 18px; border-radius: 6px; color: white; font-size: 13px; z-index: 9999; animation: slideIn 0.3s; }
+        .toast-success { background: var(--green); }
+        .toast-error { background: var(--red); }
+        @keyframes slideIn { from { transform: translateY(100px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        
+        @media (max-width: 800px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+    <h1>🌡️ CoolRoute Testing Dashboard</h1>
+    <span style="font-size:12px;"><span class="status-dot online" id="statusDot"></span> <span id="statusText">Checking...</span></span>
+</div>
+
+<!-- TABS -->
+<div class="tab-nav">
+    <button class="tab-btn active" onclick="switchTab('home')">🏠 Home</button>
+    <button class="tab-btn" onclick="switchTab('weather')">🌤️ Weather</button>
+    <button class="tab-btn" onclick="switchTab('geocode')">📍 Geocode</button>
+    <button class="tab-btn" onclick="switchTab('routes')">🚶 Routes</button>
+    <button class="tab-btn" onclick="switchTab('comfort')">🧠 Comfort</button>
+    <button class="tab-btn" onclick="switchTab('heatmap')">🔥 Heat Map</button>
+    <button class="tab-btn" onclick="switchTab('pois')">💧 POIs</button>
+    <button class="tab-btn" onclick="switchTab('elevation')">⛰️ Elevation</button>
+    <button class="tab-btn" onclick="switchTab('feedback')">📝 Feedback</button>
+</div>
+
+<script>
+const API = 'http://localhost:8000';
+let maps = {};
+
+// ========== TAB SWITCHING ==========
+function switchTab(name) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    const tab = document.getElementById('tab-' + name);
+    if (tab) tab.classList.add('active');
+    document.querySelectorAll('.tab-btn').forEach(b => { if (b.textContent.toLowerCase().includes(name)) b.classList.add('active'); });
+    // Refresh maps
+    setTimeout(() => { Object.values(maps).forEach(m => m.invalidateSize()); }, 100);
+}
+
+// ========== TOAST ==========
+function toast(msg, type='success') {
+    const t = document.createElement('div');
+    t.className = `toast toast-${type}`;
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+}
+
+// ========== API HELPERS ==========
+async function apiGet(path) {
+    try {
+        const res = await fetch(API + path);
+        const data = await res.json();
+        return { ok: res.ok, status: res.status, data };
+    } catch(e) {
+        return { ok: false, status: 0, data: { detail: e.message } };
+    }
+}
+
+async function apiPost(path, body) {
+    try {
+        const res = await fetch(API + path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        return { ok: res.ok, status: res.status, data };
+    } catch(e) {
+        return { ok: false, status: 0, data: { detail: e.message } };
+    }
+}
+
+function showResponse(id, data) {
+    const el = document.getElementById(id);
+    el.textContent = JSON.stringify(data, null, 2);
+    el.classList.add('show');
+}
+
+// ========== HEALTH CHECK ==========
+async function checkHealth() {
+    const { ok, data } = await apiGet('/api/v1/health');
+    document.getElementById('statusDot').className = 'status-dot ' + (ok ? 'online' : 'offline');
+    document.getElementById('statusText').textContent = ok ? 'Connected' : 'Offline';
+    if (ok) {
+        document.getElementById('homeGraph').textContent = data.graph_loaded ? `✅ ${data.graph_nodes} nodes, ${data.graph_edges} edges` : '❌ Not loaded';
+        document.getElementById('homeModel').textContent = data.model_loaded ? '✅ Loaded' : '⚠️ Fallback';
+        document.getElementById('homeNodes').textContent = data.graph_nodes || '-';
+        document.getElementById('homeEdges').textContent = data.graph_edges || '-';
+    }
+}
+
+checkHealth();
+setInterval(checkHealth, 30000);
+</script>
+
+<!-- ============================================ -->
+<!-- HOME TAB -->
+<!-- ============================================ -->
+<div class="tab-content active" id="tab-home">
+    <div class="grid grid-4">
+        <div class="stat-card"><div class="stat-value" id="homeNodes">-</div><div class="stat-label">Graph Nodes</div></div>
+        <div class="stat-card"><div class="stat-value" id="homeEdges">-</div><div class="stat-label">Graph Edges</div></div>
+        <div class="stat-card"><div class="stat-value" id="homeTemp">-</div><div class="stat-label">Current Temp</div></div>
+        <div class="stat-card"><div class="stat-value" id="homeComfort">-</div><div class="stat-label">Comfort Score</div></div>
+    </div>
+    
+    <div class="grid grid-2" style="margin-top:15px;">
+        <div class="card">
+            <div class="card-title">📡 Service Status</div>
+            <div class="result-row"><span>Graph Status:</span><span id="homeGraph">Checking...</span></div>
+            <div class="result-row"><span>ML Model:</span><span id="homeModel">Checking...</span></div>
+            <div class="result-row"><span>API Base:</span><span style="color:var(--accent);">localhost:8000</span></div>
+            <div class="result-row"><span>Swagger Docs:</span><a href="http://localhost:8000/docs" target="_blank" style="color:var(--accent);">/docs</a></div>
+        </div>
+        <div class="card">
+            <div class="card-title">🚀 Quick Actions</div>
+            <button class="btn btn-primary btn-block" style="margin-bottom:8px;" onclick="switchTab('heatmap')">🔥 Generate Heat Map</button>
+            <button class="btn btn-outline btn-block" style="margin-bottom:8px;" onclick="switchTab('routes')">🚶 Compare Routes</button>
+            <button class="btn btn-outline btn-block" style="margin-bottom:8px;" onclick="switchTab('weather')">🌤️ Check Weather</button>
+            <button class="btn btn-outline btn-block" onclick="switchTab('geocode')">📍 Search Location</button>
+        </div>
+    </div>
+    
+    <div class="card" style="margin-top:15px;">
+        <div class="card-title">📋 All API Endpoints</div>
+        <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap:6px;">
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-get">GET</span> <code style="color:var(--accent);">/api/v1/health</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-get">GET</span> <code style="color:var(--accent);">/api/v1/weather/current</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-get">GET</span> <code style="color:var(--accent);">/api/v1/geocode/search</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-get">GET</span> <code style="color:var(--accent);">/api/v1/geocode/reverse</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-post">POST</span> <code style="color:var(--accent);">/api/v1/route/find</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-post">POST</span> <code style="color:var(--accent);">/api/v1/route/compare</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-post">POST</span> <code style="color:var(--accent);">/api/v1/predict/comfort</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-post">POST</span> <code style="color:var(--accent);">/api/v1/heatmap/grid</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-post">POST</span> <code style="color:var(--accent);">/api/v1/route/pois</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-post">POST</span> <code style="color:var(--accent);">/api/v1/route/elevation</code></div>
+            <div style="padding:8px;background:var(--surface2);border-radius:4px;font-size:11px;"><span class="badge badge-post">POST</span> <code style="color:var(--accent);">/api/v1/feedback</code></div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================ -->
+<!-- WEATHER TAB -->
+<!-- ============================================ -->
+<div class="tab-content" id="tab-weather">
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">🌤️ Current Weather <span class="badge badge-get">GET</span></div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Latitude</label><input class="form-input" id="wLat" value="26.72" type="number" step="0.01"></div>
+                <div class="form-group"><label class="form-label">Longitude</label><input class="form-input" id="wLon" value="88.43" type="number" step="0.01"></div>
+            </div>
+            <button class="btn btn-primary btn-block" onclick="getWeather()">🌤️ Get Weather</button>
+            <div class="response-box" id="weatherResp"></div>
+        </div>
+        <div class="card">
+            <div class="card-title">📊 Weather Result</div>
+            <div id="weatherResult"><p style="color:var(--text2);">Click "Get Weather" to see results</p></div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function getWeather() {
+    const lat = document.getElementById('wLat').value;
+    const lon = document.getElementById('wLon').value;
+    const { ok, data } = await apiGet(`/api/v1/weather/current?lat=${lat}&lon=${lon}`);
+    showResponse('weatherResp', data);
+    if (ok && data.data) {
+        const w = data.data;
+        const ci = w.comfort_interpretation || {};
+        document.getElementById('weatherResult').innerHTML = `
+            <div style="text-align:center;margin-bottom:10px;">
+                <div style="font-size:48px;">${w.temperature_2m}°C</div>
+                <div class="comfort-badge" style="background:${ci.color||'#888'};color:white;">${ci.label||'N/A'}</div>
+            </div>
+            <div class="result-row"><span>💧 Humidity:</span><span><strong>${w.relative_humidity_2m}%</strong></span></div>
+            <div class="result-row"><span>💨 Wind:</span><span><strong>${w.wind_speed_10m} km/h</strong></span></div>
+            <div class="result-row"><span>☁️ Cloud Cover:</span><span><strong>${w.cloud_cover}%</strong></span></div>
+            <div class="result-row"><span>☀️ UV Index:</span><span><strong>${w.uv_index}</strong></span></div>
+            <div class="result-row"><span>🌡️ Feels Like:</span><span><strong>${w.apparent_temperature}°C</strong></span></div>
+            <div class="result-row"><span>📌 Recommendation:</span><span style="color:${ci.color||'#888'};">${ci.recommendation||''}</span></div>
+        `;
+        document.getElementById('homeTemp').textContent = w.temperature_2m + '°C';
+        toast('Weather fetched successfully!');
+    } else {
+        toast('Failed to fetch weather', 'error');
+    }
+}
+</script>
+
+<!-- ============================================ -->
+<!-- GEOCODE TAB -->
+<!-- ============================================ -->
+<div class="tab-content" id="tab-geocode">
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">🔍 Search Location <span class="badge badge-get">GET</span></div>
+            <div class="form-group"><label class="form-label">Query</label><input class="form-input" id="geoQuery" value="Siliguri, West Bengal"></div>
+            <button class="btn btn-primary btn-block" onclick="searchGeo()">🔍 Search</button>
+            <div class="response-box" id="searchResp"></div>
+        </div>
+        <div class="card">
+            <div class="card-title">📍 Reverse Geocode <span class="badge badge-get">GET</span></div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Lat</label><input class="form-input" id="rgLat" value="26.7271" type="number" step="0.0001"></div>
+                <div class="form-group"><label class="form-label">Lon</label><input class="form-input" id="rgLon" value="88.3953" type="number" step="0.0001"></div>
+            </div>
+            <button class="btn btn-primary btn-block" onclick="reverseGeo()">📍 Reverse</button>
+            <div class="response-box" id="reverseResp"></div>
+        </div>
+    </div>
+    <div class="card" style="margin-top:15px;">
+        <div class="card-title">🗺️ Map</div>
+        <div class="map-box" id="geocodeMap"></div>
+    </div>
+</div>
+
+<script>
+async function searchGeo() {
+    const q = document.getElementById('geoQuery').value;
+    const { ok, data } = await apiGet(`/api/v1/geocode/search?query=${encodeURIComponent(q)}&limit=5`);
+    showResponse('searchResp', data);
+    if (ok && data.results?.length) {
+        initMap('geocodeMap', data.results[0].lat, data.results[0].lon, 13);
+        data.results.forEach(r => {
+            L.marker([r.lat, r.lon]).addTo(maps['geocodeMap']).bindPopup(`<b>${r.display_name.split(',')[0]}</b><br>${r.lat}, ${r.lon}`);
+        });
+        maps['geocodeMap'].fitBounds(data.results.map(r => [r.lat, r.lon]));
+        document.getElementById('rgLat').value = data.results[0].lat;
+        document.getElementById('rgLon').value = data.results[0].lon;
+        toast(`Found ${data.results.length} results`);
+    }
+}
+
+async function reverseGeo() {
+    const lat = document.getElementById('rgLat').value;
+    const lon = document.getElementById('rgLon').value;
+    const { ok, data } = await apiGet(`/api/v1/geocode/reverse?lat=${lat}&lon=${lon}`);
+    showResponse('reverseResp', data);
+    if (ok) {
+        initMap('geocodeMap', lat, lon, 15);
+        L.marker([lat, lon]).addTo(maps['geocodeMap']).bindPopup(data.address?.formatted || 'Location').openPopup();
+        toast('Address found!');
+    }
+}
+
+function initMap(id, lat, lon, zoom=14) {
+    if (maps[id]) { maps[id].remove(); }
+    maps[id] = L.map(id).setView([lat, lon], zoom);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OSM', maxZoom: 19 }).addTo(maps[id]);
+}
+</script>
+
+<!-- ============================================ -->
+<!-- ROUTES TAB -->
+<!-- ============================================ -->
+<div class="tab-content" id="tab-routes">
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">🚶 Route Input <span class="badge badge-post">POST</span></div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Start Lat</label><input class="form-input" id="rSLat" value="26.7271" type="number" step="0.0001"></div>
+                <div class="form-group"><label class="form-label">Start Lon</label><input class="form-input" id="rSLon" value="88.3953" type="number" step="0.0001"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">End Lat</label><input class="form-input" id="rELat" value="26.7100" type="number" step="0.0001"></div>
+                <div class="form-group"><label class="form-label">End Lon</label><input class="form-input" id="rELon" value="88.4300" type="number" step="0.0001"></div>
+            </div>
+            <button class="btn btn-primary btn-block" onclick="compareRoutes()">🚶 Compare Routes</button>
+            <div class="response-box" id="routeResp"></div>
+        </div>
+        <div class="card">
+            <div class="card-title">📊 Comparison</div>
+            <div id="routeResult"><p style="color:var(--text2);">Click "Compare Routes"</p></div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function compareRoutes() {
+    const body = {
+        start_lat: parseFloat(document.getElementById('rSLat').value),
+        start_lon: parseFloat(document.getElementById('rSLon').value),
+        end_lat: parseFloat(document.getElementById('rELat').value),
+        end_lon: parseFloat(document.getElementById('rELon').value)
+    };
+    const { ok, data } = await apiPost('/api/v1/route/compare', body);
+    showResponse('routeResp', data);
+    if (ok && data.routes) {
+        const f = data.routes.fastest_route;
+        const c = data.routes.coolest_route;
+        document.getElementById('routeResult').innerHTML = `
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div style="padding:10px;background:var(--surface2);border-radius:6px;border-left:3px solid ${f.color};">
+                    <strong>⚡ Fastest</strong>
+                    <div style="font-size:11px;">📏 ${f.total_distance}m | ⏱️ ${f.estimated_time}min</div>
+                    <div style="font-size:11px;">🧠 Score: <span style="color:${f.color};">${f.avg_comfort_score}</span></div>
+                    <div style="font-size:11px;">🌳 Shade: ${f.shade_percentage}%</div>
+                </div>
+                <div style="padding:10px;background:var(--surface2);border-radius:6px;border-left:3px solid ${c.color};">
+                    <strong>🌿 Coolest</strong>
+                    <div style="font-size:11px;">📏 ${c.total_distance}m | ⏱️ ${c.estimated_time}min</div>
+                    <div style="font-size:11px;">🧠 Score: <span style="color:${c.color};">${c.avg_comfort_score}</span></div>
+                    <div style="font-size:11px;">🌳 Shade: ${c.shade_percentage}%</div>
+                </div>
+            </div>
+            <div style="margin-top:10px;padding:10px;background:var(--surface2);border-radius:6px;">
+                <strong>${data.routes.recommendation}</strong>
+                <div style="font-size:11px;color:var(--text2);">${data.routes.comparison_summary}</div>
+            </div>
+        `;
+        document.getElementById('homeComfort').textContent = c.avg_comfort_score;
+        toast('Routes compared!');
+    }
+}
+</script>
+
+<!-- ============================================ -->
+<!-- COMFORT TAB -->
+<!-- ============================================ -->
+<div class="tab-content" id="tab-comfort">
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">🧠 Comfort Prediction <span class="badge badge-post">POST</span></div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Temp (°C)</label><input class="form-input" id="cTemp" value="32" type="number" step="0.1"></div>
+                <div class="form-group"><label class="form-label">Humidity (%)</label><input class="form-input" id="cHum" value="55" type="number" step="0.1"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Wind (km/h)</label><input class="form-input" id="cWind" value="10" type="number" step="0.1"></div>
+                <div class="form-group"><label class="form-label">Shade (%)</label><input class="form-input" id="cShade" value="20" type="number" step="0.1"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Trees (%)</label><input class="form-input" id="cTree" value="15" type="number" step="0.1"></div>
+                <div class="form-group"><label class="form-label">Buildings (%)</label><input class="form-input" id="cBuild" value="35" type="number" step="0.1"></div>
+            </div>
+            <button class="btn btn-primary btn-block" onclick="predictComfort()">🧠 Predict</button>
+            <div class="response-box" id="comfortResp"></div>
+        </div>
+        <div class="card">
+            <div class="card-title">📊 Result</div>
+            <div id="comfortResult"><p style="color:var(--text2);">Enter values and predict</p></div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function predictComfort() {
+    const body = {
+        temperature: parseFloat(document.getElementById('cTemp').value),
+        humidity: parseFloat(document.getElementById('cHum').value),
+        wind_speed: parseFloat(document.getElementById('cWind').value),
+        shade_percentage: parseFloat(document.getElementById('cShade').value),
+        tree_cover: parseFloat(document.getElementById('cTree').value),
+        building_density: parseFloat(document.getElementById('cBuild').value)
+    };
+    const { ok, data } = await apiPost('/api/v1/predict/comfort', body);
+    showResponse('comfortResp', data);
+    if (ok) {
+        document.getElementById('comfortResult').innerHTML = `
+            <div style="text-align:center;">
+                <div style="font-size:64px;">${data.emoji}</div>
+                <div class="comfort-badge" style="background:${data.color};color:white;font-size:20px;">${data.score}/100 - ${data.level}</div>
+            </div>
+            <div class="result-row"><span>🌳 Tree Bonus:</span><span style="color:var(--green);">+${data.tree_bonus}</span></div>
+            <div class="result-row"><span>🏢 Building Penalty:</span><span style="color:var(--red);">-${data.building_penalty}</span></div>
+            <div class="result-row"><span>🌿 Shade Bonus:</span><span style="color:var(--green);">+${data.shade_bonus}</span></div>
+            <div class="result-row"><span>📊 Raw Score:</span><span>${data.raw_score}</span></div>
+        `;
+        document.getElementById('homeComfort').textContent = data.score;
+        toast(`Comfort: ${data.score} - ${data.level}`);
+    }
+}
+</script>
+
+<!-- ============================================ -->
+<!-- HEAT MAP TAB -->
+<!-- ============================================ -->
+<div class="tab-content" id="tab-heatmap">
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">🔥 Controls <span class="badge badge-post">POST</span></div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">South</label><input class="form-input" id="hmS" value="26.68" type="number" step="0.01"></div>
+                <div class="form-group"><label class="form-label">West</label><input class="form-input" id="hmW" value="88.40" type="number" step="0.01"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">North</label><input class="form-input" id="hmN" value="26.75" type="number" step="0.01"></div>
+                <div class="form-group"><label class="form-label">East</label><input class="form-input" id="hmE" value="88.46" type="number" step="0.01"></div>
+            </div>
+            <div class="form-group"><label class="form-label">Resolution</label>
+                <select class="form-select" id="hmRes"><option value="50">50m</option><option value="100" selected>100m</option><option value="200">200m</option><option value="500">500m</option></select>
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;margin-bottom:10px;">
+                <input type="checkbox" id="hmLive" checked> Live Weather
+            </label>
+            <button class="btn btn-primary btn-block" onclick="generateHeatmap()" id="hmBtn">🔥 Generate</button>
+            <button class="btn btn-outline btn-block" style="margin-top:5px;" onclick="clearHeatmap()">🗑️ Clear</button>
+            <div id="hmStats" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+            <div class="card-title">🎨 Legend</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;align-items:center;gap:8px;"><div style="width:18px;height:18px;background:#27ae60;border-radius:3px;"></div><span style="font-size:11px;">Excellent (80-100)</span></div>
+                <div style="display:flex;align-items:center;gap:8px;"><div style="width:18px;height:18px;background:#2ecc71;border-radius:3px;"></div><span style="font-size:11px;">Good (65-79)</span></div>
+                <div style="display:flex;align-items:center;gap:8px;"><div style="width:18px;height:18px;background:#f1c40f;border-radius:3px;"></div><span style="font-size:11px;">Moderate (50-64)</span></div>
+                <div style="display:flex;align-items:center;gap:8px;"><div style="width:18px;height:18px;background:#e67e22;border-radius:3px;"></div><span style="font-size:11px;">Poor (35-49)</span></div>
+                <div style="display:flex;align-items:center;gap:8px;"><div style="width:18px;height:18px;background:#e74c3c;border-radius:3px;"></div><span style="font-size:11px;">Very Poor (0-34)</span></div>
+            </div>
+            <div id="hmLanduse" style="margin-top:10px;"></div>
+        </div>
+    </div>
+    <div class="card" style="margin-top:15px;">
+        <div class="map-box map-large" id="heatmapMap"></div>
+    </div>
+</div>
+
+<script>
+let heatmapLayer = null;
+
+async function generateHeatmap() {
+    const btn = document.getElementById('hmBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Generating...';
+    
+    const body = {
+        south: parseFloat(document.getElementById('hmS').value),
+        west: parseFloat(document.getElementById('hmW').value),
+        north: parseFloat(document.getElementById('hmN').value),
+        east: parseFloat(document.getElementById('hmE').value),
+        resolution_meters: parseInt(document.getElementById('hmRes').value),
+        include_weather: document.getElementById('hmLive').checked
+    };
+    
+    const { ok, data } = await apiPost('/api/v1/heatmap/grid', body);
+    
+    if (ok && data.features) {
+        initMap('heatmapMap', (body.south+body.north)/2, (body.west+body.east)/2, 14);
+        
+        if (heatmapLayer) maps['heatmapMap'].removeLayer(heatmapLayer);
+        
+        heatmapLayer = L.geoJSON(data, {
+            style: f => ({ fillColor: f.properties.color, fillOpacity: f.properties.opacity||0.6, color: f.properties.color, weight: 1, opacity: 0.4 }),
+            onEachFeature: (f, l) => {
+                const p = f.properties;
+                l.bindPopup(`<b>${p.comfort_level}</b><br>Score: ${p.comfort_score}<br>🌡️ ${p.temperature}°C | 💧 ${p.humidity}%<br>🌳 Trees: ${p.tree_cover}% | 🏢 Buildings: ${p.building_density}%<br>🏷️ Type: ${p.landuse_type}`);
+                l.on('mouseover', () => l.setStyle({fillOpacity:0.9, weight:2}));
+                l.on('mouseout', () => l.setStyle({fillOpacity:p.opacity||0.6, weight:1}));
+            }
+        }).addTo(maps['heatmapMap']);
+        
+        maps['heatmapMap'].fitBounds([[body.south, body.west], [body.north, body.east]]);
+        
+        const m = data.metadata;
+        document.getElementById('hmStats').innerHTML = `
+            <div class="result-row"><span>Grid:</span><span>${m.grid_size} (${m.total_cells} cells)</span></div>
+            <div class="result-row"><span>Avg Score:</span><span style="color:var(--accent);">${m.stats.avg_score}</span></div>
+            <div class="result-row"><span>Best:</span><span style="color:var(--green);">${m.stats.max_score}</span></div>
+            <div class="result-row"><span>Worst:</span><span style="color:var(--red);">${m.stats.min_score}</span></div>
+        `;
+        
+        const lu = m.landuse_distribution;
+        document.getElementById('hmLanduse').innerHTML = '<div class="card-title" style="margin-top:10px;">🏷️ Landuse</div>' + 
+            Object.entries(lu).map(([k,v]) => `<div class="result-row"><span>${k}:</span><span>${v} cells</span></div>`).join('');
+        
+        document.getElementById('homeComfort').textContent = m.stats.avg_score;
+        toast(`Heatmap: ${m.total_cells} cells generated!`);
+    } else {
+        toast('Failed to generate heatmap', 'error');
+    }
+    
+    btn.disabled = false;
+    btn.textContent = '🔥 Generate';
+}
+
+function clearHeatmap() {
+    if (heatmapLayer && maps['heatmapMap']) {
+        maps['heatmapMap'].removeLayer(heatmapLayer);
+        heatmapLayer = null;
+    }
+    document.getElementById('hmStats').innerHTML = '';
+    document.getElementById('hmLanduse').innerHTML = '';
+    toast('Heatmap cleared');
+}
+</script>
+
+<!-- ============================================ -->
+<!-- POIs TAB -->
+<!-- ============================================ -->
+<div class="tab-content" id="tab-pois">
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">💧 Find Cooling Spots <span class="badge badge-post">POST</span></div>
+            <div class="form-group"><label class="form-label">Route Points [[lat,lon],...]</label>
+                <textarea class="form-input" id="poiPoints" rows="3" style="font-size:11px;">[[26.7271, 88.3953], [26.7280, 88.3960], [26.7250, 88.4000], [26.7200, 88.4050]]</textarea>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Buffer (m)</label><input class="form-input" id="poiBuf" value="100" type="number"></div>
+                <div class="form-group"><label class="form-label">Categories</label>
+                    <select class="form-select" id="poiCat" multiple style="height:60px;font-size:11px;">
+                        <option value="water_fountains" selected>💧 Water</option>
+                        <option value="parks" selected>🌳 Parks</option>
+                        <option value="cafes" selected>☕ Cafes</option>
+                    </select>
+                </div>
+            </div>
+            <button class="btn btn-primary btn-block" onclick="findPOIs()">💧 Find</button>
+            <div class="response-box" id="poiResp"></div>
+        </div>
+        <div class="card">
+            <div class="card-title">📍 Results</div>
+            <div id="poiResult" style="max-height:350px;overflow-y:auto;"><p style="color:var(--text2);">Enter points and find</p></div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function findPOIs() {
+    let points;
+    try { points = JSON.parse(document.getElementById('poiPoints').value); } catch(e) { toast('Invalid JSON', 'error'); return; }
+    const cats = Array.from(document.getElementById('poiCat').selectedOptions).map(o => o.value);
+    
+    const { ok, data } = await apiPost('/api/v1/route/pois', {
+        route_points: points,
+        buffer_meters: parseInt(document.getElementById('poiBuf').value),
+        categories: cats.length ? cats : null
+    });
+    showResponse('poiResp', data);
+    
+    if (ok && data.categories) {
+        let html = `<div style="font-size:12px;margin-bottom:8px;">🔍 Found <strong>${data.total_pois}</strong> cooling spots</div>`;
+        html += `<div style="font-size:11px;color:var(--text2);margin-bottom:8px;">${data.summary?.recommendation||''}</div>`;
+        for (const [cat, info] of Object.entries(data.categories)) {
+            html += `<div style="margin-bottom:8px;"><strong>${info.icon} ${cat.replace('_',' ')}</strong> (${info.count})</div>`;
+            info.pois?.slice(0,3).forEach(p => {
+                html += `<div style="font-size:10px;padding:4px 8px;background:var(--surface2);border-radius:4px;margin-bottom:3px;">
+                    ${p.name} | 🚶 ${p.distance_along_route_m}m | 🌡️ ${p.cooling_potential}
+                </div>`;
+            });
+        }
+        document.getElementById('poiResult').innerHTML = html;
+        toast(`Found ${data.total_pois} POIs`);
+    }
+}
+</script>
+
+<!-- ============================================ -->
+<!-- ELEVATION TAB -->
+<!-- ============================================ -->
+<div class="tab-content" id="tab-elevation">
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">⛰️ Elevation Profile <span class="badge badge-post">POST</span></div>
+            <div class="form-group"><label class="form-label">Route Points</label>
+                <textarea class="form-input" id="elPoints" rows="3" style="font-size:11px;">[[26.7271, 88.3953], [26.7280, 88.3960], [26.7250, 88.4000], [26.7200, 88.4050]]</textarea>
+            </div>
+            <button class="btn btn-primary btn-block" onclick="getElevation()">⛰️ Get Elevation</button>
+            <div class="response-box" id="elResp"></div>
+        </div>
+        <div class="card">
+            <div class="card-title">📈 Data</div>
+            <div id="elResult"><p style="color:var(--text2);">Enter points and get elevation</p></div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function getElevation() {
+    let points;
+    try { points = JSON.parse(document.getElementById('elPoints').value); } catch(e) { toast('Invalid JSON', 'error'); return; }
+    
+    const { ok, data } = await apiPost('/api/v1/route/elevation', { route_points: points });
+    showResponse('elResp', data);
+    
+    if (ok) {
+        document.getElementById('elResult').innerHTML = `
+            <div class="result-row"><span>⬆️ Total Ascent:</span><span><strong>${data.total_ascent}m</strong></span></div>
+            <div class="result-row"><span>⬇️ Total Descent:</span><span><strong>${data.total_descent}m</strong></span></div>
+            <div class="result-row"><span>🔺 Max Elevation:</span><span><strong>${data.max_elevation}m</strong></span></div>
+            <div class="result-row"><span>🔻 Min Elevation:</span><span><strong>${data.min_elevation}m</strong></span></div>
+            <div style="margin-top:8px;font-size:10px;color:var(--text2);">${data.profile?.length||0} points in profile</div>
+        `;
+        toast(`Elevation: ${data.total_ascent}m ascent`);
+    }
+}
+</script>
+
+<!-- ============================================ -->
+<!-- FEEDBACK TAB -->
+<!-- ============================================ -->
+<div class="tab-content" id="tab-feedback">
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">📝 Submit Feedback <span class="badge badge-post">POST</span></div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Start Lat</label><input class="form-input" id="fbSLat" value="26.7271" type="number" step="0.0001"></div>
+                <div class="form-group"><label class="form-label">Start Lon</label><input class="form-input" id="fbSLon" value="88.3953" type="number" step="0.0001"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">End Lat</label><input class="form-input" id="fbELat" value="26.7100" type="number" step="0.0001"></div>
+                <div class="form-group"><label class="form-label">End Lon</label><input class="form-input" id="fbELon" value="88.4300" type="number" step="0.0001"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Comfort (0-100)</label><input class="form-input" id="fbComfort" value="65" type="number" min="0" max="100"></div>
+                <div class="form-group"><label class="form-label">Route Type</label>
+                    <select class="form-select" id="fbType"><option value="coolest">Coolest</option><option value="shortest">Shortest</option></select>
+                </div>
+            </div>
+            <div class="form-group"><label class="form-label">Comments</label><textarea class="form-input" id="fbComments" rows="2" placeholder="Optional feedback..."></textarea></div>
+            <button class="btn btn-success btn-block" onclick="submitFeedback()">📝 Submit</button>
+            <div class="response-box" id="fbResp"></div>
+        </div>
+        <div class="card">
+            <div class="card-title">✅ Feedback Status</div>
+            <div id="fbResult"><p style="color:var(--text2);">Submit feedback to improve the ML model</p></div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function submitFeedback() {
+    const body = {
+        start_lat: parseFloat(document.getElementById('fbSLat').value),
+        start_lon: parseFloat(document.getElementById('fbSLon').value),
+        end_lat: parseFloat(document.getElementById('fbELat').value),
+        end_lon: parseFloat(document.getElementById('fbELon').value),
+        actual_comfort: parseInt(document.getElementById('fbComfort').value),
+        route_type: document.getElementById('fbType').value,
+        comments: document.getElementById('fbComments').value || null
+    };
+    
+    const { ok, data } = await apiPost('/api/v1/feedback', body);
+    showResponse('fbResp', data);
+    
+    if (ok) {
+        document.getElementById('fbResult').innerHTML = `
+            <div style="text-align:center;padding:20px;">
+                <div style="font-size:48px;">✅</div>
+                <div style="color:var(--green);"><strong>${data.message}</strong></div>
+                <div style="font-size:10px;color:var(--text2);margin-top:8px;">ID: ${data.feedback_id}</div>
+            </div>
+        `;
+        toast('Feedback submitted!');
+    }
+}
+
+// Init geocode map on load
+setTimeout(() => initMap('geocodeMap', 26.72, 88.43, 13), 500);
+</script>
+
+</body>
+</html>

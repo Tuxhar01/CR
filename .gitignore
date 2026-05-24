@@ -1,0 +1,38 @@
+# --- Python ---
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Environment variables
+.env
+
+# --- VS Code ---
+.vscode/
+
+# --- OS / System ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Project Specific (CR) ---
+# Model files (if they are large and regenerated)
+backend/model_files/
+*.pkl
+*.joblib
+*.h5
+
+# Cache directories
+cache/
+.cache/
+
+# Streamlit or other local runtime files
+*.log
+
+# Git conflict backups
+*.orig
